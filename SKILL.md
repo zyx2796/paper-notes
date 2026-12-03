@@ -1,6 +1,6 @@
 ---
 name: weekly-skill
-description: Section-aligned, evidence-anchored structured paper notes. Use whenever a task asks to summarize a research paper (PDF/Markdown/text) into reusable notes: a 6-field paper card, section-by-section summaries that follow the paper's own chapter order, a deduplicated knowledge-point list, and per-note anchors (pN-bM + verbatim quotes) that trace back to exact source blocks. Wraps note writing in deterministic extraction and a 7-dimension anti-hallucination verifier so every number and quote can be proven against the original text.
+description: "Section-aligned, evidence-anchored structured paper notes. Use whenever a task asks to summarize a research paper (PDF/Markdown/text) into reusable notes - a 6-field paper card, section-by-section summaries that follow the paper's own chapter order, a deduplicated knowledge-point list, and per-note anchors (pN-bM + verbatim quotes) that trace back to exact source blocks. Wraps note writing in deterministic extraction and a 7-dimension anti-hallucination verifier so every number and quote can be proven against the original text."
 ---
 
 # 文献总结与结构化笔记 Skill（Evidence-Anchored Structured Paper Notes）
