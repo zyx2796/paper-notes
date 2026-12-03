@@ -1,0 +1,69 @@
+# Resource manifest for Harbor evaluation harness.
+# All paths are relative to this directory (environment/).
+schema: weekly-skill.resources/1
+
+skill:
+  name: weekly-skill
+  version: "1.0.0"
+  entrypoint: ../SKILL.md
+
+runtime:
+  python: ">=3.9"
+  required:
+    - name: pymupdf
+      why: layout-aware PDF parsing (columns, reading order, headings, captions); pure wheel, no system deps
+  recommended: []
+  optional:
+    - name: tesseract
+      package: tesseract-ocr
+      why: OCR fallback for scanned pages without a text layer (else honest failure)
+    - name: pdftotext
+      package: poppler-utils
+      why: CLI fallback backend for PDF text extraction
+
+files:
+  - path: ../SKILL.md
+    kind: skill
+    required: true
+  - path: ../README.md
+    kind: doc
+  - path: ../GITHUB_URL.txt
+    kind: metadata
+    role: public GitHub repository URL for this skill
+  - path: ../scripts/extract_outline.py
+    kind: cli
+    role: deterministic paper skeleton extractor (sections, anchors, captions, acronyms, limitation cues)
+  - path: ../scripts/search_source.py
+    kind: cli
+    role: targeted section reader with explicit truncation/continuation protocol
+  - path: ../scripts/verify_notes.py
+    kind: cli
+    role: 7-dimension deterministic anti-hallucination note verifier
+  - path: ../scripts/make_result.py
+    kind: cli
+    role: partial-skeleton init, verified finalize, contract validation, honest status machine
+  - path: ../scripts/selftest.py
+    kind: test
+    role: 28-check regression & adversarial suite (fixtures generated at runtime, no network)
+  - path: ../scripts/pdflens/
+    kind: library
+    role: layout-aware PDF parsing library (columns, reading order, structure, tables, formulas, OCR)
+  - path: ../references/field_dictionary.md
+    kind: doc
+  - path: ../references/method.md
+    kind: doc
+  - path: ../references/failure_modes.md
+    kind: doc
+  - path: ../references/benchmark_results.md
+    kind: benchmark
+  - path: ../examples/minimal_example.md
+    kind: example
+
+assets:
+  binary: []
+  note: All bundled files are UTF-8 text; zero binary assets shipped.
+
+invocation:
+  probe: "python3 scripts/extract_outline.py --probe"
+  extract: "python3 scripts/extract_outline.py <INPUT_FILE> --out /app/work/outline"
+  selftest: "python3 scripts/selftest.py"
