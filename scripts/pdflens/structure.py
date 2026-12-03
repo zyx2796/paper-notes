@@ -23,6 +23,17 @@ ROMAN_HEAD_RE = re.compile(r"^([IVXLC]{1,6})\.\s+(\S.*)$")
 APPENDIX_RE = re.compile(r"^([A-Z](?:\.\d{1,2}){0,3})\.?\s+(\S.*)$")
 EQ_NUM_RE = re.compile(r"^\(\s*(\d{1,3}[a-z]?|[A-Z]\d{1,2})\s*\)$")
 REF_INDEX_RE = re.compile(r"^\[?(\d{1,3})\]?[\.\)]?\s+")
+
+# Nature-family "Online Methods" / STAR*METHODS headings are styled like
+# reference entries; when they are swallowed into a reference block the whole
+# methods section disappears from the section tree.  These two patterns drive
+# the caption-misclassification guard and the reference-block rescue below.
+METHOD_SPLIT_RE = re.compile(
+    r"\b(ONLINE\s+METHODS|STAR\s+METHODS|SUPPLEMENTARY\s+METHODS|MATERIALS\s+AND\s+METHODS)\b")
+METHOD_NARRATIVE_RE = re.compile(
+    r"\b(?:were\s+(?:cross-linked|lysed|incubated|washed|centrifuged|cultured|harvested|"
+    r"stained|injected|extracted|analyzed)|we\s+(?:performed|used|analyzed|isolated|collected))\b",
+    re.I)
 YEAR_RE = re.compile(r"\((?:19|20)\d{2}[a-z]?\)|(?:19|20)\d{2}\.")
 
 KNOWN_SECTION_WORDS = {
@@ -145,8 +156,13 @@ def front_matter(blocks: list, body_size: float) -> dict:
         # without an abstract heading loses its whole first page.
         size_max = max(b["size"] for b in p1)
         t_idx = next((i for i, b in enumerate(p1) if b["size"] >= size_max - 0.6), 0)
+        # A sentence-final full stop plus >= 6 words is prose even when its font
+        # runs a notch larger than the dominant body size (mixed-font first
+        # pages, drop-cap rescues, small-sample body-size estimates).
         abs_idx = next((i for i, b in enumerate(p1) if i > t_idx
-                        and b["size"] <= body_size * 1.02
+                        and (b["size"] <= body_size * 1.02
+                             or (len(b["text"].split()) >= 6
+                                 and b["text"].strip()[-1:] in ".!?"))
                         and (len(b["text"].strip()) >= 120
                              or (len(b["text"].strip()) >= 40
                                  and b["text"].strip()[-1:] in ".!?"))), None)
@@ -367,6 +383,15 @@ def apply_roles(blocks: list, heads: list, body_size: float, page_h: float) -> N
         if cm:
             kind = "figure" if cm.group(1).lower().startswith(("fig", "scheme", "chart", "exhibit", "supp")) else (
                 "table" if cm.group(1).lower().startswith("table") else "algorithm")
+            # Guard: methods prose that merely opens with "Table 4. For the ChIP
+            # immunoblotting assay, samples were cross-linked..." is narrative,
+            # not a caption - losing it to the caption role would starve the
+            # Methods section of verifiable evidence blocks.
+            if kind == "table" and len(text) > 300 and METHOD_NARRATIVE_RE.search(text):
+                cm = None
+        if cm:
+            kind = "figure" if cm.group(1).lower().startswith(("fig", "scheme", "chart", "exhibit", "supp")) else (
+                "table" if cm.group(1).lower().startswith("table") else "algorithm")
             b["role"] = "caption"
             b["caption_of"] = kind
             b["label"] = f"{kind.capitalize()} {cm.group(2)}"
@@ -559,6 +584,60 @@ def parse_references(blocks: list, sections: list) -> list:
         if not r.get("index"):
             r["index"] = str(i)
     return refs
+
+
+def rescue_methods_from_references(blocks: list, sections: list) -> tuple[list, list]:
+    """Split an oversized reference block that swallowed an Online/STAR Methods
+    heading, returning (new_blocks, new_sections).
+
+    Nature-family PDFs style the "Online Methods" heading like a reference
+    entry, so the entire methods section can be misfiled as one giant
+    reference.  The part before the heading keeps the original anchor id; the
+    extracted heading and the methods prose get anchor ids suffixed ``r1`` /
+    ``r2``, so every ``[pN-bM]`` anchor that existed before the split still
+    resolves.  A matching section entry is appended so the methods prose joins
+    the section tree instead of dangling under References."""
+    out, new_sections = [], []
+    changed = False
+    for b in blocks:
+        if (b.get("role") == "reference" and len(b.get("text") or "") > 800):
+            m = METHOD_SPLIT_RE.search(b["text"])
+            if m and m.start() > 0:
+                head = dict(b)
+                head["text"] = b["text"][: m.start()].strip()
+                heading = dict(b)
+                heading.update({
+                    "id": b["id"] + "r1",
+                    "role": "heading",
+                    "level": 2,
+                    "text": m.group(1).title(),
+                    "n_lines": 1,
+                })
+                tail = dict(b)
+                tail.update({
+                    "id": b["id"] + "r2",
+                    "role": "body",
+                    "text": b["text"][m.end():].strip(),
+                })
+                tail.pop("caption_of", None)
+                sec_id = f"sec-r{len(sections) + 1 + len(new_sections)}"
+                heading["section"] = sec_id
+                tail["section"] = sec_id
+                new_sections.append({
+                    "id": sec_id, "level": 2, "number": None,
+                    "title": m.group(1).title(), "canonical": "methods",
+                    "page": b.get("page"), "bbox": list(b.get("bbox") or []),
+                    "start_order": b.get("global_order"),
+                    "start_sk": [b.get("page"), b.get("global_order") or 0],
+                    "parent": None, "blocks": [],
+                })
+                out += [head, heading, tail]
+                changed = True
+                continue
+        out.append(b)
+    if not changed:
+        return blocks, new_sections
+    return out, new_sections
 
 
 def merge_split_headings(blocks: list, body_size: float) -> list:

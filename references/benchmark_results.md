@@ -40,6 +40,31 @@
 
 在共享基线的合成双栏夹具上（左右栏同一基线交替出现，最难的双栏陷阱），pdflens 的阅读序准确率 1.000，`get_text("text")` 原始顺序 0.583（synthetic oracle fixture，见 paper-reader 仓库 bench 数据）。
 
+## 版面加固三防护 + 分页消融（2026-12-03 增补，`benchmark_compare.py --runs 2 --baseline` 实测）
+
+本轮从姊妹参考实现移植三项版面加固，全部经对抗合成夹具验证并通过全量回归：
+
+### 2.1 分页覆盖率消融（合成 `long_paper.pdf`，Results 7614 字符，3 页）
+
+| 读取方式 | 覆盖率 | 轮数 |
+|---|---|---|
+| 单次 `--max-chars 6000` 调用 | **67.45%** | 1 |
+| 遵守 `truncated`/`next_anchor` 分页续读 | **100%** | 2 |
+
+→ SKILL.md 第 3 步强制检查 `truncated` 的量化依据：不做续读时 1/3 的 Results 被静默丢弃，笔记数字锚点必然失配。
+
+### 2.2 三项加固的对抗验证（合成夹具）
+
+| 加固 | 夹具手法 | 实测结果 |
+|---|---|---|
+| **首字下沉回收** | 28 pt 独立单字符行 `W` 与 11 pt 正文行同视觉行 | 合并为 `We report a synthetic study…`，逐字引文可核验；无回收时首字母丢失、该段引文核验必然失败 |
+| **ONLINE METHODS 救援** | Nature 式巨型 reference 块（800+ 字符）内嵌整节 Online Methods | 拆为 References（原锚点 `p2-b02` 保留）+ 标题（`p2-b02r1`）+ 方法正文（`p2-b02r2`），章节树新增节点，原锚点全部仍可解析 |
+| **Table 方法叙述防护** | `Table 4. For the assay, samples were cross-linked…` 开头且 >300 字符 | METHOD_NARRATIVE_RE 命中即降级为正文，不再被误判为图注饿死 Methods 节 |
+
+回归：`selftest.py` 28/28 通过；三夹具（long/rich/adversarial）段落噪声（长度<20 且无句末标点）均为 **0**，而未处理的 PyMuPDF 原生块噪声为 3–6。
+
+复现：`python3 scripts/benchmark_compare.py long_paper.pdf rich_paper.pdf adversarial.pdf --runs 2 --baseline`
+
 ## 边界与声明
 - 以上为本地可复现测试，用于证明方法有效性与核验器拦截能力；平台 3 个固定案例的表现以平台运行结果为准；
 - benchmark 脚本生成的笔记是"逐节首段"的最小自动化笔记，不代表模型精读后的笔记质量上限。

@@ -34,6 +34,7 @@ def parse_page(doc, pno: int, body_size: float, furniture: list) -> dict:
     pw, ph = float(page.rect.width), float(page.rect.height)
     lines, images, drawings = extract.page_lines(page, pno)
     lines = _dedupe_lines(lines, ph)
+    extract.recover_drop_caps(lines, body_size)
 
     furn_boxes = [f["bbox"] for f in furniture]
     body_lines, furn_lines = [], []
@@ -291,6 +292,10 @@ def run(pdf_path: str, out_dir: str, opts: dict | None = None) -> dict:
     if label_ids:
         say(f"figure labels moved out of the prose flow: {len(label_ids)}")
     refs = structure.parse_references(blocks, sections)
+    blocks, rescued_secs = structure.rescue_methods_from_references(blocks, sections)
+    if rescued_secs:
+        sections += rescued_secs
+        say(f"rescued {len(rescued_secs)} methods section(s) swallowed by reference blocks")
     meta = structure.detect_metadata(blocks, body_size, front=front)
     if front.get("title"):
         meta["title"] = front["title"]

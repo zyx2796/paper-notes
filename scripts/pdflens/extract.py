@@ -198,6 +198,45 @@ def page_words(page, pno: int) -> list:
     return out
 
 
+def recover_drop_caps(lines: list, body_size: float) -> int:
+    """Merge oversized single-uppercase-character lines (drop caps) into the
+    paragraph line sitting to their right on the same visual row.
+
+    Nature-family PDFs open sections with a large initial letter that PyMuPDF
+    emits as a standalone one-character line; without recovery the first word
+    of the paragraph loses its leading letter and any verbatim quote anchored
+    to that block can never match the source text.  Returns the merge count."""
+    merged = 0
+    drop_idx = set()
+    for idx, l in enumerate(lines):
+        t = (l.get("text") or "").strip()
+        if len(t) != 1 or not t.isalpha() or not t.isupper():
+            continue
+        lh = (l["bbox"][3] - l["bbox"][1]) or 1.0
+        if lh <= 1.6 * body_size and (l.get("size") or 0) <= 1.5 * body_size:
+            continue
+        best = None
+        for j, o in enumerate(lines):
+            if j == idx or j in drop_idx:
+                continue
+            # wide glyphs (W, M) overlap the neighbour's x-range slightly, so
+            # tolerate a small negative gap instead of demanding strict adjacency
+            gap = o["bbox"][0] - l["bbox"][2]
+            if -8 <= gap <= 16 and l["bbox"][1] - 4 <= o["bbox"][1] <= l["bbox"][3]:
+                if best is None or o["bbox"][1] < best[0]:
+                    best = (o["bbox"][1], j)
+        if best is not None:
+            o = lines[best[1]]
+            o["text"] = t + (o.get("text") or "")
+            o["bbox"] = [min(o["bbox"][0], l["bbox"][0]), min(o["bbox"][1], l["bbox"][1]),
+                         max(o["bbox"][2], l["bbox"][2]), max(o["bbox"][3], l["bbox"][3])]
+            drop_idx.add(idx)
+            merged += 1
+    if drop_idx:
+        lines[:] = [l for i, l in enumerate(lines) if i not in drop_idx]
+    return merged
+
+
 def page_text_stats(lines: list) -> dict:
     text = "\n".join(l["text"] for l in lines)
     printable = [ch for ch in text if not ch.isspace()]

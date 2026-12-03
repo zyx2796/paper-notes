@@ -16,10 +16,11 @@ description: "Section-aligned, evidence-anchored structured paper notes. Use whe
 
 ## 组件
 
-1. **`scripts/extract_outline.py`**（0 次模型请求）：PDF 走 pdflens 版面管线（双栏窄缝检测、阅读序修复、多行标题合并、图表题注挂接、扫描页 OCR 兜底、加密 PDF 安全退出码 2），MD/TXT 走标题正则路径，产出 `outline.json`（blocks 含锚点/页码/角色/所属章节、sections、captions、缩写词表、局限性线索、质量警告）与 `reading_brief.md`。
+1. **`scripts/extract_outline.py`**（0 次模型请求）：PDF 走 pdflens 版面管线（双栏窄缝检测、阅读序修复、多行标题合并、**首字下沉回收**、**Nature 式 ONLINE/STAR METHODS 被吞进巨型 reference 块的救援拆分**（拆分后原锚点全部保留，新增锚点用 `r1/r2` 后缀）、**Table 开头的方法叙述误判图注防护**、图表题注挂接、扫描页 OCR 兜底、加密 PDF 安全退出码 2），MD/TXT 走标题正则路径，产出 `outline.json`（blocks 含锚点/页码/角色/所属章节、sections、captions、缩写词表、局限性线索、质量警告）与 `reading_brief.md`。
 2. **`scripts/search_source.py`**：按节/关键词/锚点定向读原文，显式返回 `truncated` 与 `next_anchor` 支持续读，杜绝长章节静默截断。
 3. **`scripts/verify_notes.py`**：7 维确定性核验（章节对齐与覆盖率、卡片字段完整性、锚点与页码、引文逐字 + 双向数字保真、prose 数字溯源、知识点去重、占位符清零）。
 4. **`scripts/make_result.py`**：先写 `partial` 骨架防超时；finalize 渲染 `notes.md`/`notes.json`/`qa_report.json` 并组装 `/app/output/result.json`；**未跑 `--qa` 或 QA 有错严禁升级 `success`**；validate 拦截未申报的 null 合同字段。
+5. **`scripts/benchmark_compare.py`**（维护工具，不进主流程）：多轮提取耗时、段落噪声计数、raw-PyMuPDF 基线对照与 `search_source` 分页覆盖率消融；任何脚本改动后先跑 `selftest.py` 再跑 `benchmark_compare.py --runs 2 --baseline`，两绿才算回归干净（基准数据见 `references/benchmark_results.md`）。
 
 ## 路径与预算原则（64 请求 / 900 秒 / 16384 token）
 
@@ -86,6 +87,7 @@ python3 "$SKILL_DIR/scripts/make_result.py" validate --case /input/case.json --r
 - **扫描件**：无文本层页走 OCR 或诚实报 `status: failed` + 原因，OCR 结果在 uncertainty 中标注"需对照页面图像复核"；
 - **超长文**：`--max-pages` 截断会在 quality.warnings 与 result.uncertainty 中显式记录；
 - **双栏错序**：pdflens 布局管线修复，失败时 reading_brief 会警告；
+- **首字下沉/巨型参考文献吞节**：extract 内置回收与救援；若 reading_brief 仍出现"某节内容异常短"，用 `search_source.py search --q "METHODS"` 核查；
 - **原文未报告某字段**：填 `not_reported`，不编造。
 
 ## 参考文档与示例

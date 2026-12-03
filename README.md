@@ -54,3 +54,9 @@ python3 scripts/selftest.py     # 期望输出 28/28 checks passed
 - 输入：文本层 PDF（扫描页走 OCR 或诚实失败）、Markdown、纯文本；
 - 加密 PDF 退出码 2，需要密码时不猜测；
 - 章节名匹配为子串级；公式不做重排；OCR 页引文需人工复核。
+
+## 2026-12-03 加固增补（v1.1）
+- 版面管线新增三防护：**首字下沉回收**（28pt 独立单字符行并入同视觉行正文，防首字母丢失导致引文核验失败）、**ONLINE/STAR METHODS 救援**（Nature 式巨型 reference 块内嵌方法节拆回章节树，原锚点全保留、新锚点 `r1/r2` 后缀）、**Table 开头方法叙述误判图注防护**（METHOD_NARRATIVE_RE 降级为正文）。
+- 新增 `scripts/benchmark_compare.py` 维护工具：多轮耗时/段落噪声/raw-PyMuPDF 基线对照/`search_source` 分页覆盖率消融。
+- 分页消融实测（合成 Results 7614 字符）：单次 6k 调用覆盖 **67.45%**，遵守 `truncated`/`next_anchor` 续读 **100%**（2 轮）——续读协议的量化依据。
+- 回归：`selftest.py` 28/28 通过；三夹具段落噪声均为 0（未处理原生块噪声 3–6）。详见 `references/benchmark_results.md`。

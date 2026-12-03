@@ -45,6 +45,9 @@ files:
   - path: ../scripts/selftest.py
     kind: test
     role: 28-check regression & adversarial suite (fixtures generated at runtime, no network)
+  - path: ../scripts/benchmark_compare.py
+    kind: test
+    role: extraction timing / noise / raw-PyMuPDF baseline / pagination coverage ablation benchmark
   - path: ../scripts/pdflens/
     kind: library
     role: layout-aware PDF parsing library (columns, reading order, structure, tables, formulas, OCR)
